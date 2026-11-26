@@ -1,0 +1,26 @@
+FROM python:3.12-alpine3.23 AS build
+WORKDIR /build
+
+RUN apk add --no-cache build-base libxml2-dev libxslt-dev
+
+COPY requirements.txt .
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/python -m pip install --no-cache-dir -r requirements.txt
+
+FROM python:3.12-alpine3.23 AS runtime
+WORKDIR /app
+
+RUN apk upgrade --no-cache \
+    && apk add --no-cache libxml2 libxslt \
+    && adduser -D -H -u 10001 appuser
+
+COPY --from=build /opt/venv /opt/venv
+COPY . .
+
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+USER 10001
+EXPOSE 4000
+CMD ["python", "main.py"]
