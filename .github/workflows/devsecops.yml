@@ -1,0 +1,53 @@
+name: Automatisation des tests DevSecOps
+on: push
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.76.2
+
+jobs:
+  Dependances:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Scanner requirements.txt
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/project:ro" \
+            "$TRIVY_IMAGE" fs \
+            --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
+            /project/requirements.txt
+
+  Dockerfile:
+    runs-on: ubuntu-latest
+    needs: Dependances
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Construire l'image durcie
+        run: docker build --pull -f Dockerfile.alpine -t imgdurcie:1.1 .
+
+      - name: Scanner l'image avec Trivy
+        run: |
+          docker save -o "$RUNNER_TEMP/imgdurcie.tar" imgdurcie:1.1
+          docker run --rm \
+            -v "$RUNNER_TEMP:/scan:ro" \
+            "$TRIVY_IMAGE" image \
+            --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
+            --input /scan/imgdurcie.tar
+
+  Deploy:
+    runs-on: ubuntu-latest
+    needs: Dockerfile
+    steps:
+      - name: Deploy
+        run: echo "Rien à faire ici. Votre application est prête à être déployée"
